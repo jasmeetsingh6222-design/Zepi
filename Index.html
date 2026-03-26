@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Zepi</title>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial;
+      background: #0f172a;
+      color: white;
+    }
+
+    .navbar {
+      display: flex;
+      justify-content: space-between;
+      padding: 15px 20px;
+      background: #020617;
+      align-items: center;
+    }
+
+    .navbar-right {
+      display: flex;
+      gap: 10px;
+    }
+
+    .layout {
+      display: flex;
+    }
+
+    .sidebar {
+      width: 200px;
+      padding: 20px;
+      background: #020617;
+      height: 100vh;
+    }
+
+    .sidebar p {
+      cursor: pointer;
+      padding: 10px;
+    }
+
+    .sidebar p:hover {
+      background: #1e293b;
+      border-radius: 10px;
+    }
+
+    .feed {
+      flex: 1;
+      padding: 20px;
+      max-width: 600px;
+      margin: auto;
+    }
+
+    .rightbar {
+      width: 250px;
+      padding: 20px;
+    }
+
+    .ask-box {
+      background: #1e293b;
+      padding: 15px;
+      border-radius: 12px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 20px;
+      border: none;
+      margin-top: 10px;
+    }
+
+    button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+
+    .post {
+      background: #1e293b;
+      padding: 15px;
+      margin-top: 15px;
+      border-radius: 12px;
+    }
+
+    .actions button {
+      margin-right: 10px;
+    }
+
+    img {
+      width: 100%;
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+
+    .comment {
+      font-size: 13px;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="navbar">
+  <b>Zepi</b>
+
+  <div class="navbar-right">
+    <input id="searchInput" placeholder="Search..." oninput="renderPosts()">
+    <button onclick="login()">Login</button>
+  </div>
+</div>
+
+<div class="layout">
+
+  <div class="sidebar">
+    <p onclick="setFilter('home')">🏠 Home</p>
+    <p onclick="setFilter('top')">🔥 Top</p>
+  </div>
+
+  <div class="feed">
+    <ul id="postList"></ul>
+  </div>
+
+  <div class="rightbar">
+    <div class="ask-box">
+      <input id="postInput" placeholder="Ask something...">
+      <input type="file" id="imageInput">
+      <button onclick="addPost()">Post</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+
+// 🔥 FIREBASE CONFIG
+const firebaseConfig = {
+  apiKey: "AIzaSyDax3cBOwbyou2UdYlNfdzRN2PTyjwd5ZI",
+  authDomain: "zepi-b64ff.firebaseapp.com",
+  projectId: "zepi-b64ff",
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+
+// 🔥 STATE
+let currentUser = "Guest";
+let posts = JSON.parse(localStorage.getItem("posts")) || [];
+let currentFilter = "home";
+
+// 🔐 LOGIN
+function login() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+
+  auth.signInWithPopup(provider)
+    .then((res) => {
+      currentUser = res.user.displayName;
+      alert("Welcome " + currentUser);
+      renderPosts();
+    })
+    .catch(err => console.log(err));
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    currentUser = user.displayName;
+    renderPosts();
+  }
+});
+
+// 🧠 FILTER
+function setFilter(type) {
+  currentFilter = type;
+  renderPosts();
+}
+
+// ➕ ADD POST
+function addPost() {
+  let text = document.getElementById("postInput").value;
+  let file = document.getElementById("imageInput").files[0];
+
+  if (!text) return alert("Write something!");
+
+  let newPost = {
+    user: currentUser,
+    text,
+    image: null,
+    likedBy: [],
+    comments: []
+  };
+
+  if (file) {
+    let reader = new FileReader();
+    reader.onload = e => {
+      newPost.image = e.target.result;
+      posts.push(newPost);
+      saveAndRender();
+    };
+    reader.readAsDataURL(file);
+  } else {
+    posts.push(newPost);
+    saveAndRender();
+  }
+
+  document.getElementById("postInput").value = "";
+  document.getElementById("imageInput").value = "";
+}
+
+// ❤️ LIKE
+function likePost(i) {
+  let post = posts[i];
+
+  if (post.likedBy.includes(currentUser)) {
+    return alert("Already liked!");
+  }
+
+  post.likedBy.push(currentUser);
+  saveAndRender();
+}
+
+// 💬 COMMENT
+function addComment(i) {
+  let input = document.getElementById("c-" + i);
+  if (!input.value) return;
+
+  posts[i].comments.push(input.value);
+  saveAndRender();
+}
+
+// ❌ DELETE
+function deletePost(i) {
+  posts.splice(i, 1);
+  saveAndRender();
+}
+
+// 💾 SAVE + RENDER
+function saveAndRender() {
+  localStorage.setItem("posts", JSON.stringify(posts));
+  renderPosts();
+}
+
+// 🎨 RENDER
+function renderPosts() {
+  let list = document.getElementById("postList");
+  let search = document.getElementById("searchInput").value.toLowerCase();
+
+  list.innerHTML = "";
+
+  let filtered = posts.filter(p =>
+    p.text.toLowerCase().includes(search)
+  );
+
+  if (currentFilter === "top") {
+    filtered.sort((a, b) => b.likedBy.length - a.likedBy.length);
+  }
+
+  filtered.forEach((post, i) => {
+
+    post.likedBy = post.likedBy || [];
+    post.comments = post.comments || [];
+
+    let li = document.createElement("li");
+    li.className = "post";
+
+    li.innerHTML = `
+      <b>${post.user}</b>
+      <p>${post.text}</p>
+      ${post.image ? `<img src="${post.image}">` : ""}
+
+      <div class="actions">
+        <button onclick="likePost(${i})">👍 ${post.likedBy.length}</button>
+        <button onclick="deletePost(${i})">❌</button>
+      </div>
+
+      <input id="c-${i}" placeholder="Comment...">
+      <button onclick="addComment(${i})">Reply</button>
+
+      <div>
+        ${post.comments.map(c => `<div class="comment">• ${c}</div>`).join("")}
+      </div>
+    `;
+
+    list.appendChild(li);
+  });
+}
+
+window.onload = renderPosts;
+
+</script>
+
+</body>
+</html>
